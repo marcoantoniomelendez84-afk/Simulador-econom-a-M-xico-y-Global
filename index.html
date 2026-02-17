@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Simulador Macroeconómico</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+body{margin:0;font-family:'Roboto',sans-serif;background:#eef2f5;transition:.3s;}
+header{padding:20px;text-align:center;color:white;}
+.mexico header{background:#0b3d2e;}
+.onu header{background:#003366;}
+
+.container{display:flex;gap:20px;padding:20px;}
+.panel{background:white;padding:20px;border-radius:10px;box-shadow:0 4px 10px rgba(0,0,0,.1);}
+.controls{width:25%;}
+.chart{width:45%;}
+.results{width:30%;}
+
+label{display:block;margin-top:12px;font-weight:500;}
+input[type=range],input[type=number]{width:100%;}
+.value{float:right;font-weight:600;}
+
+.indicator{margin-top:12px;padding:10px;border-left:6px solid gray;border-radius:6px;}
+.green{border-left:6px solid green;}
+.yellow{border-left:6px solid orange;}
+.red{border-left:6px solid red;}
+
+button{margin-top:10px;width:100%;padding:8px;border:none;border-radius:5px;cursor:pointer;font-weight:600;}
+.mexico button{background:#0b3d2e;color:white;}
+.onu button{background:#003366;color:white;}
+
+.analysis{margin:0 20px 20px 20px;background:white;padding:15px;border-radius:10px;box-shadow:0 4px 10px rgba(0,0,0,.1);}
+</style>
+</head>
+
+<body class="mexico">
+
+<header>
+<h2>Simulador Macroeconómico</h2>
+<p id="modeText">Modo México</p>
+</header>
+
+<div class="container">
+
+<div class="panel controls">
+
+<button onclick="modoMexico()">México</button>
+<button onclick="modoPersonalizado()">Personalizar</button>
+
+<h3>Instrumentos</h3>
+
+<label>Impuestos <span class="value" id="taxVal">20%</span></label>
+<input type="range" id="tax" min="0" max="100" value="20">
+
+<label>Gasto Público <span class="value" id="spendVal">25%</span></label>
+<input type="range" id="spend" min="0" max="100" value="25">
+
+<label>Tasa de Interés <span class="value" id="rateVal">11%</span></label>
+<input type="range" id="rate" min="0" max="100" value="11">
+
+<label>Subsidios <span class="value" id="subVal">5%</span></label>
+<input type="range" id="subsidy" min="0" max="100" value="5">
+
+<h3>Indicadores Iniciales</h3>
+
+<label>PIB (billones)</label>
+<input type="number" id="gdpInput" step="0.1">
+
+<label>Inflación (%)</label>
+<input type="number" id="infInput" step="0.1">
+
+<label>Desempleo (%)</label>
+<input type="number" id="unempInput" step="0.1">
+
+<label>Deuda (billones)</label>
+<input type="number" id="debtInput" step="0.1">
+
+<button onclick="simular()">Simular Trimestre</button>
+
+</div>
+
+<div class="panel chart">
+<canvas id="grafica"></canvas>
+</div>
+
+<div class="panel results">
+
+<div id="gdpBox" class="indicator">PIB: <span id="gdpText"></span></div>
+<div id="infBox" class="indicator">Inflación: <span id="infText"></span></div>
+<div id="unBox" class="indicator">Desempleo: <span id="unText"></span></div>
+<div id="defBox" class="indicator">Déficit: <span id="defText"></span></div>
+<div id="debtBox" class="indicator">Deuda: <span id="debtText"></span></div>
+
+</div>
+
+</div>
+
+<div class="analysis">
+<strong>Análisis Económico:</strong>
+<p id="analysisText"></p>
+</div>
+
+<script>
+
+let gdp,inflation,unemployment,debt,deficit=0;
+let historial=[];
+let modo="mexico";
+
+const ctx=document.getElementById("grafica").getContext("2d");
+
+const chart=new Chart(ctx,{
+type:"line",
+data:{labels:[],datasets:[{label:"PIB",data:[],borderColor:"#0b3d2e",tension:.3}]}
+});
+
+function actualizarSliders(){
+taxVal.innerText=tax.value+"%";
+spendVal.innerText=spend.value+"%";
+rateVal.innerText=rate.value+"%";
+subVal.innerText=subsidy.value+"%";
+}
+
+["tax","spend","rate","subsidy"].forEach(id=>{
+document.getElementById(id).addEventListener("input",actualizarSliders);
+});
+
+function modoMexico(){
+document.body.className="mexico";
+modeText.innerText="Modo México";
+modo="mexico";
+
+gdp=30;
+inflation=3.7;
+unemployment=2.6;
+debt=18.6;
+deficit=0;
+
+gdpInput.value=gdp;
+infInput.value=inflation;
+unempInput.value=unemployment;
+debtInput.value=debt;
+
+bloquearIndicadores(true);
+actualizarDisplay();
+}
+
+function modoPersonalizado(){
+document.body.className="onu";
+modeText.innerText="Modo Personalizado";
+modo="personalizado";
+
+bloquearIndicadores(false);
+}
+
+function bloquearIndicadores(bloquear){
+["gdpInput","infInput","unempInput","debtInput"].forEach(id=>{
+document.getElementById(id).disabled=bloquear;
+});
+}
+
+function simular(){
+
+if(modo==="personalizado"){
+gdp=parseFloat(gdpInput.value);
+inflation=parseFloat(infInput.value);
+unemployment=parseFloat(unempInput.value);
+debt=parseFloat(debtInput.value);
+}
+
+let taxNum=parseFloat(tax.value);
+let spendNum=parseFloat(spend.value);
+let rateNum=parseFloat(rate.value);
+let subNum=parseFloat(subsidy.value);
+
+let crecimiento=(spendNum*0.02)-(taxNum*0.015)-(rateNum*0.02)+(subNum*0.01);
+
+gdp=gdp*(1+crecimiento/100);
+inflation+=(spendNum*0.04)-(rateNum*0.05);
+unemployment+=(-crecimiento*0.4);
+
+deficit=(spendNum+subNum-taxNum)*gdp/100;
+debt+=deficit;
+
+gdpInput.value=gdp.toFixed(2);
+infInput.value=inflation.toFixed(2);
+unempInput.value=unemployment.toFixed(2);
+debtInput.value=debt.toFixed(2);
+
+historial.push(gdp);
+chart.data.labels.push("T"+historial.length);
+chart.data.datasets[0].data=historial;
+chart.update();
+
+actualizarDisplay();
+generarAnalisis();
+}
+
+function actualizarDisplay(){
+
+gdpText.innerText=gdpInput.value+" billones";
+infText.innerText=infInput.value+"%";
+unText.innerText=unempInput.value+"%";
+defText.innerText=deficit.toFixed(2)+" billones";
+debtText.innerText=debtInput.value+" billones";
+
+color(gdpBox,gdp>32?"green":gdp<28?"red":"yellow");
+color(infBox,inflation<5?"green":inflation>8?"red":"yellow");
+color(unBox,unemployment<4?"green":unemployment>8?"red":"yellow");
+color(debtBox,debt<20?"green":debt>30?"red":"yellow");
+}
+
+function generarAnalisis(){
+
+let texto="";
+
+if(inflation>8) texto+="La inflación es elevada. Se recomienda aumentar la tasa de interés o reducir el gasto público. ";
+if(unemployment>8) texto+="El desempleo es alto. Podría aplicarse política fiscal expansiva. ";
+if(debt>30) texto+="La deuda pública es riesgosa. Se sugiere reducir el déficit. ";
+if(gdp<28) texto+="El crecimiento es bajo. Puede estimularse la economía con subsidios o gasto. ";
+if(texto==="") texto="La economía se mantiene relativamente estable bajo los parámetros actuales.";
+
+analysisText.innerText=texto;
+}
+
+function color(box,c){
+box.classList.remove("green","yellow","red");
+box.classList.add(c);
+}
+
+modoMexico();
+actualizarSliders();
+
+</script>
+
+</body>
+</html>
